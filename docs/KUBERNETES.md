@@ -67,8 +67,11 @@ loose label-matching — not hardcoded names — is the glue everywhere in K8s.
 
 ## Hands-on: the full walkthrough on Docker Desktop
 
-You have Docker Desktop and `kubectl` installed. Docker Desktop ships a real
-single-node Kubernetes cluster — it's just switched off by default.
+There is nothing new to install for this level: Docker Desktop (installed for
+Level 2 — see [`DOCKER.md`](DOCKER.md) Step 0) **bundles both** a real single-node
+Kubernetes cluster and the `kubectl` command-line tool. The cluster is just
+switched off by default. (Check: `kubectl version --client` — if it answers, you
+already have the CLI.)
 
 ### Step 0: Enable Kubernetes in Docker Desktop
 

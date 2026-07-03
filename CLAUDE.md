@@ -17,7 +17,11 @@ docs. Anyone should be able to clone and run it easily.
   points as "Interview:", cross-reference docs/.
 - **Docs live in `docs/`** — beginner tone, "try it yourself" commands, real file
   references. START_HERE.md is the learning path; GLOSSARY.md the jargon buster;
-  EXERCISES.md has per-topic tasks + a graduation project (REWARDS-142, coupons).
+  EXERCISES.md has per-topic tasks + a graduation project (REWARDS-142, coupons);
+  HOW_THIS_WAS_BUILT.md is the from-scratch build story with per-stage "🔍 See it
+  happen" observation sections; OBSERVE_AND_LEARN.md is the 23-test manual
+  observation workbook (DO/OBSERVE/LEARN); FILE_MAP.md maps every file's purpose.
+  Keep all three updated when files/endpoints/behavior change.
 - **The 3-level design is sacred**: Level 1 must always run with ONLY Java (H2
   in-memory, Kafka off via `app.kafka.enabled=false` → LoggingEventPublisher).
   Never add a hard dependency on Docker/MySQL/Kafka to the default profile.
@@ -42,15 +46,21 @@ docker build -t rewards-service:local . && kubectl apply -f k8s/   # Level 3
 - `src/main/java/com/learninglab/rewards/` — domain (JPA entities), repository
   (Spring Data), service (rules + @Transactional), web (REST + DTOs + ProblemDetail
   errors), events (EventPublisher interface; Kafka + logging impls via
-  @ConditionalOnProperty), config (DataSeeder)
+  @ConditionalOnProperty), config (DataSeeder + WebConfig/CORS)
 - `requests.http` — clickable API tour (IntelliJ); N+1 demo at GET /api/redemptions
   vs ?fast=true
 - Profiles: default (H2) / mysql (localhost infra) / docker (container hostnames)
 
 ## Status / next steps
 
-Built 2026-07-04. Verified: `./mvnw test` green (5 tests), full API smoke test on H2
-(redeem, 422 rule, 400 validation, rollback). Levels 2 and 3 written but not yet
-exercised end-to-end on this machine — first natural task: walk through Level 2
-(docs/KAFKA.md hands-on), then Level 3 (docs/KUBERNETES.md). No git remote yet.
-Future exercises noted in docs/START_HERE.md: Spring Security, Flyway, monitoring.
+Built 2026-07-04, heavily extended same day. Verified: `./mvnw test` green (5 tests);
+full API smoke on H2 (redeem, 422 rule, 400 validation, rollback, pagination, CORS,
+PUT/points idempotency pair); **Level 2 verified end-to-end on this machine** (compose
+mysql+kafka, mysql profile, write practice, Kafka round trip, restart persistence).
+Two Level 2 first-run fixes now baked in: Kafka host port 29092 (9092 is taken by a
+corporate broker on this machine) and JacksonJson(De)Serializer (Boot 4 = Jackson 3;
+the plain Json* classes crash). Level 3 (K8s) still never run — next natural task
+(docs/KUBERNETES.md; Docker Desktop K8s not yet enabled). Remote:
+https://github.com/aashishandvickky/springboot-learning-lab (public). Future
+exercises noted in docs/START_HERE.md: Spring Security, Flyway, monitoring, OpenAPI,
+DevTools.

@@ -140,6 +140,25 @@ everyone else wait. Safe but serializes access.
 locks held, retry on failure; pessimistic = prevent conflicts by locking on read.
 Default to optimistic; go pessimistic only for genuinely high-contention rows.
 
+### `equals()`/`hashCode()` on entities — the classic trap
+
+Notice the entities in `domain/` override **neither**. That's deliberate, and
+interviewers love asking why entities are tricky here:
+
+- IDE-generated `equals`/`hashCode` over *all fields* breaks as soon as Hibernate's
+  dirty checking is in play (the object's "identity" changes when a field does).
+- Using the `@Id` looks right — but the id is `null` until the INSERT happens, so a
+  new entity changes its hashCode after `save()`. Put one in a `HashSet` before
+  saving and you may never find it again.
+
+Safe options, in order of popularity: don't override at all (Java's default
+object-identity semantics — enough inside one persistence context, which guarantees
+one object per row anyway); or use a business key that never changes (e.g.
+`Member.email`); or the id-based pattern that returns a **constant hashCode**. The
+one-line interview answer: *"entity equality is subtle because the id arrives late
+and fields mutate — I default to not overriding, and rely on the persistence
+context's identity guarantee."*
+
 ## 4. Relationships and LAZY vs EAGER
 
 `Redemption.java` is where objects meet foreign keys:
@@ -208,7 +227,13 @@ every entity loaded in this transaction. Three consequences:
 
 1. **First-level cache.** `findById(1)` twice in one transaction = one SELECT; the
    second call returns the cached object. Also guarantees identity: the same row is
-   always the same Java object within a transaction.
+   always the same Java object within a transaction. (The interview follow-up:
+   *"and the second-level cache?"* — an **optional**, cross-transaction,
+   application-wide cache you must switch on and back with a provider like
+   Ehcache/Caffeine, marking entities `@Cacheable`. Powerful for read-mostly
+   reference data — the rewards catalog would qualify — but it introduces staleness
+   and invalidation problems, so most teams reach for it late, if ever. First-level:
+   always on, per-transaction. Second-level: opt-in, shared, dangerous when misused.)
 2. **Dirty checking.** When an entity is loaded, Hibernate snapshots it. At commit
    (technically at "flush") it compares current state to the snapshot, and every
    *managed* entity that changed gets an UPDATE — automatically. That's why plain
@@ -287,6 +312,35 @@ dirty checking's pending UPDATE was discarded. Nothing reached the database.
 "no writes coming": it skips dirty-checking snapshots (faster, less memory) and hints
 the JDBC driver/database. Use it on every query-only service method as a habit.
 
+### Propagation and isolation — the two classic follow-up questions
+
+**Propagation** answers: *what happens when one `@Transactional` method calls
+another?* Set via `@Transactional(propagation = ...)`:
+
+| value | behavior | when you'd want it |
+|---|---|---|
+| `REQUIRED` (default) | join the caller's transaction if one exists, else start one | almost always — one business action = one transaction. `redeem()` relies on this |
+| `REQUIRES_NEW` | **suspend** the caller's transaction, run in a fresh one that commits/rolls back independently | audit logs or notifications that must survive even when the main action rolls back |
+| `SUPPORTS` | join if present, run without one otherwise | rarely; flexible read methods |
+| `MANDATORY` | fail unless the caller already has a transaction | guard methods that must never run standalone |
+| `NEVER` / `NOT_SUPPORTED` | fail if / suspend any transaction | code that must not run transactionally |
+
+The one to *really* know is `REQUIRES_NEW` — and remember it's still proxy-based, so
+a `this.`-call to a `REQUIRES_NEW` method does **nothing** (same self-invocation trap
+as above). A concrete scenario for interviews: "write an audit row even when the
+redemption fails" → put the audit insert in another bean with `REQUIRES_NEW`.
+
+**Isolation** answers: *what may concurrent transactions see of each other?* From
+loosest to strictest: `READ_UNCOMMITTED` (dirty reads possible) → `READ_COMMITTED`
+(each read sees only committed data; Oracle's and PostgreSQL's default) →
+`REPEATABLE_READ` (re-reading a row gives the same answer; **MySQL InnoDB's
+default**) → `SERIALIZABLE` (as if transactions ran one at a time; slowest). Spring's
+`Isolation.DEFAULT` means "whatever the database defaults to" — this repo never
+overrides it, which is the normal choice. Interview framing: name the anomalies
+(dirty read, non-repeatable read, phantom read), say which level kills which, and
+note that this repo's stock race is handled by **optimistic locking** (`@Version`)
+rather than by cranking isolation up — cheaper under low contention.
+
 ## 8. Repositories — three ways to query
 
 `repository/MemberRepository.java` is an interface with no implementation in the
@@ -309,6 +363,36 @@ see the SQL that the method name `findByTierOrderByPointsDesc` turned into.
 **Interview:** JPQL queries entities (portable, returns managed entities); native SQL
 queries tables (vendor-specific). Prefer derived/JPQL; use native only for
 vendor-specific features.
+
+### Pagination and sorting — the fourth thing repositories give you
+
+Real endpoints never return unbounded lists ("all rewards" could be 100k rows).
+Spring Data ships the whole solution:
+
+```java
+Page<Reward> page = rewardRepository.findAll(pageable);   // free with JpaRepository
+```
+
+- **`Pageable`** is the request: page number, page size, sort. In a controller, just
+  declare it as a parameter and Spring builds it from `?page=1&size=3&sort=pointsCost,desc`
+  (see `RewardController.paged()` — note `@PageableDefault` for when the caller sends
+  nothing).
+- **`Page<T>`** is the response: one slice of rows **plus** `totalElements`,
+  `totalPages`, and the current page — everything a UI pager needs. Getting the total
+  costs Hibernate a second `count(*)` query; if you don't need totals, return
+  `Slice<T>` instead (only knows "is there a next page", no count query).
+- Derived queries paginate too: `Page<Reward> findByCategory(String c, Pageable p)`.
+- Sort properties are **entity field names** (`pointsCost`), not column names — you're
+  still in JPA-land.
+
+**Try it yourself:** click the pagination requests in `requests.http` and watch the
+console: `limit ?` (H2/MySQL) on the data query, then the extra `count(*)`. Flip
+between page 0 and 1 — same query, different offset.
+
+**Interview:** "How do you paginate?" — repository takes `Pageable`, returns
+`Page`/`Slice`. Follow-up they like: deep OFFSET pagination gets slower with depth
+(the DB still walks the skipped rows); the fix for infinite-scroll scale is **keyset
+pagination** (`WHERE id > :lastSeen ORDER BY id LIMIT n`).
 
 ## 9. Schema management — who creates the tables?
 
@@ -378,6 +462,29 @@ Quick-fire, in this repo's terms:
 
 12. **`ddl-auto` in production?** `validate` (or `none`) + Flyway/Liquibase. `create*`
     destroys data; `update` accumulates and never cleans up.
+
+13. **First-level vs second-level cache?** First-level = the persistence context:
+    always on, per-transaction, gives identity + dirty checking. Second-level =
+    optional shared cache across transactions (Ehcache/Caffeine + `@Cacheable`
+    entities); great for read-mostly data, risky because of staleness/invalidation.
+
+14. **Propagation: what does `REQUIRES_NEW` do?** Suspends the current transaction
+    and runs in an independent one — its commit survives the outer rollback. Classic
+    use: audit logging. And it only works through the proxy — never on a `this.` call.
+
+15. **Which isolation level do you use?** The database default (`READ_COMMITTED` on
+    Oracle/Postgres, `REPEATABLE_READ` on MySQL) unless a proven anomaly demands more —
+    and prefer optimistic locking (`@Version`, see `Reward.java`) over raising
+    isolation for write conflicts.
+
+16. **How do you paginate, and what's wrong with page 10,000?** `Pageable` in,
+    `Page`/`Slice` out (`RewardController.paged()`). Deep pages are slow because
+    OFFSET scans the skipped rows — keyset/seek pagination is the scalable fix.
+
+17. **Why not override `equals`/`hashCode` on entities with all fields?** Ids arrive
+    late (null until INSERT) and fields mutate, so hash-based collections break.
+    Default: rely on persistence-context identity; if needed, use an immutable
+    business key.
 
 ---
 

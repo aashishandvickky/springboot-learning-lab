@@ -6,8 +6,10 @@ import com.learninglab.rewards.repository.MemberRepository;
 import com.learninglab.rewards.repository.RedemptionRepository;
 import com.learninglab.rewards.service.NotFoundException;
 import com.learninglab.rewards.web.dto.CreateMemberRequest;
+import com.learninglab.rewards.web.dto.EarnPointsRequest;
 import com.learninglab.rewards.web.dto.MemberDto;
 import com.learninglab.rewards.web.dto.RedemptionDto;
+import com.learninglab.rewards.web.dto.UpdateMemberRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -28,6 +30,15 @@ import java.util.List;
  * ② GET  /api/members/{id}          → one member, or 404
  * ③ GET  /api/members/{id}/redemptions → a member's history
  * ④ POST /api/members               → create (validated!), returns 201
+ * ⑤ PUT  /api/members/{id}          → replace the profile, returns 200
+ * ⑥ POST /api/members/{id}/points   → earn points (an ACTION), returns 200
+ *
+ * ⑤ vs ⑥ is the POST-vs-PUT interview answer, live:
+ *   PUT  = "make the resource look exactly like this" → IDEMPOTENT
+ *          (send it 5 times, the row ends up identical — safe to retry)
+ *   POST = "do this thing once" → NOT idempotent
+ *          (send it 5 times, points are added 5 times)
+ * Prove it yourself: requests.http has both, with a repeat-me experiment.
  *
  * THE ANNOTATION VOCABULARY (same on every controller you'll ever read):
  *   @RestController = @Controller + "return values are the response body"
@@ -92,5 +103,33 @@ public class MemberController {
         Member saved = memberRepository.save(
                 new Member(request.name(), request.email(), Tier.SILVER, 0));
         return MemberDto.from(saved);
+    }
+
+    // ── ⑤ PUT /api/members/42  {"name":"…","email":"…","tier":"GOLD"} ────
+    // The load-modify-save shape of every update: fetch the row as an
+    // entity (or 404), let the entity apply the change, save. Status is
+    // 200 (the resource exists and here's its new state) — 201 is only for
+    // creation. Watch the console: a SELECT then an UPDATE.
+    @PutMapping("/{id}")
+    public MemberDto update(@PathVariable Long id,
+                            @Valid @RequestBody UpdateMemberRequest request) {
+        Member member = memberRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Member", id));
+        member.updateProfile(request.name(), request.email(), request.tier());
+        return MemberDto.from(memberRepository.save(member));
+    }
+
+    // ── ⑥ POST /api/members/42/points  {"amount":500} ────────────────────
+    // Why POST on a sub-path and not PUT on the member? Because "earn 500
+    // points" is an EVENT to apply, not a state to store. Modeling actions
+    // as POSTs to sub-resources (…/points, …/activate) is the standard REST
+    // pattern for things that aren't simple field edits.
+    @PostMapping("/{id}/points")
+    public MemberDto earnPoints(@PathVariable Long id,
+                                @Valid @RequestBody EarnPointsRequest request) {
+        Member member = memberRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Member", id));
+        member.earnPoints(request.amount());   // the rule lives in the entity
+        return MemberDto.from(memberRepository.save(member));
     }
 }

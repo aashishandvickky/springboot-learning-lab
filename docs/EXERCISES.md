@@ -296,6 +296,48 @@ still pays full price.
 
 ---
 
+## Pagination & CORS (added with the pagination endpoint — do after Week 2)
+
+### 🟢 19. Paginate a member's redemption history
+
+**Where:** [`RedemptionRepository.java`](../src/main/java/com/learninglab/rewards/repository/RedemptionRepository.java)
+and [`MemberController.java`](../src/main/java/com/learninglab/rewards/web/MemberController.java) —
+model everything on the existing
+[`RewardController.paged()`](../src/main/java/com/learninglab/rewards/web/RewardController.java).
+
+`GET /api/members/{id}/redemptions` currently returns the full history — unbounded.
+Make it paginated: change the repository method to
+`Page<Redemption> findByMemberId(Long memberId, Pageable pageable)` (note: derived
+queries accept a `Pageable` as the last parameter, and the `OrderBy` in the name can
+go — sorting now arrives via `?sort=`), take a `Pageable` in the controller method
+with a sensible `@PageableDefault(sort = "createdAt")`, and return a
+`PagedModel<RedemptionDto>` via `Page.map`.
+
+**Success:** redeem enough times to fill 2+ pages, then
+`GET /api/members/1/redemptions?page=0&size=2&sort=createdAt,desc` shows 2 rows +
+correct `totalElements`, and page 1 shows the rest. The console shows `limit`/offset
+SQL plus the `count(*)`. Bonus question: this endpoint does N+1 queries per page
+(lazy member/reward in the DTO mapping) — how would you fix it while KEEPING
+pagination? (Hint: `@EntityGraph` or a `join fetch` with `countQuery`.)
+
+### 🟡 20. Point the React lab at THIS service (CORS in action)
+
+**Where:** the sibling repo `~/Documents/react-interview-lab` (its Rewards Store
+capstone) + [`WebConfig.java`](../src/main/java/com/learninglab/rewards/config/WebConfig.java) here.
+
+The React capstone uses stubbed JSON; swap its data source for
+`http://localhost:8888/api/rewards` (start with the catalog page). Run both apps,
+open the browser DevTools **Network** tab and find the `Access-Control-Allow-Origin`
+response header — that's `WebConfig` letting the call through. Then the negative
+proof: remove `http://localhost:5173` from `allowedOrigins`, restart, reload — read
+the exact CORS error in the console. Put it back.
+
+**Success:** the React catalog renders live data from this service; you've seen both
+the allowing header and the blocked-by-CORS error, and can explain why the fix was
+on the backend, in one sentence.
+
+---
+
 ## 🎓 Graduation project: the Coupons feature
 
 Do this last — it composes everything, with no step-by-step help. Spec'd the way a

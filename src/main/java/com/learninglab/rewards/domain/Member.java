@@ -19,8 +19,9 @@ import java.time.LocalDate;
  * ④ A protected no-arg constructor — REQUIRED by JPA (Hibernate calls it
  *    via reflection when loading rows from the DB)
  * ⑤ A public constructor + getters/setters — for OUR code to use
- * ⑥ Business methods (earnPoints/spendPoints) — behavior lives WITH the
- *    data it protects; services call these instead of raw setters
+ * ⑥ Business methods (earnPoints/spendPoints/updateProfile) — behavior
+ *    lives WITH the data it protects; callers use these instead of raw
+ *    setters (note there IS no setPoints — that's the point)
  *
  * WHY NO SQL ANYWHERE?
  * Hibernate generates it. Start the app with spring.jpa.show-sql=true
@@ -83,6 +84,19 @@ public class Member {
         if (amount > points) return false;
         this.points -= amount;
         return true;
+    }
+
+    /**
+     * Replace the editable profile fields in one go — what PUT means.
+     * Note what is NOT here: points. Clients must never write points
+     * directly (imagine PUT {"points": 999999}) — points only move through
+     * earnPoints/spendPoints, where the rules live. Deciding which fields
+     * an update endpoint may touch IS the design work of a PUT.
+     */
+    public void updateProfile(String name, String email, Tier tier) {
+        this.name = name;
+        this.email = email;
+        this.tier = tier;
     }
 
     // Getters (and only the setters that make sense — no setPoints():

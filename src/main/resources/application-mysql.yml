@@ -29,13 +29,22 @@ spring:
       ddl-auto: update
 
   # ── Kafka connection ────────────────────────────────────────────────
+  # 29092, not the default 9092 — the lab's broker publishes itself there
+  # to dodge any Kafka already living on your machine (see the `kafka:`
+  # comments in docker-compose.yml).
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: localhost:29092
     producer:
       # How Java objects become bytes on the wire: key = plain string,
       # value = our RedemptionEvent record as JSON.
+      # NOTE the class name: Jackson*Json*, not plain Json*. Spring Boot 4
+      # moved to Jackson 3 (package tools.jackson); spring-kafka's older
+      # JsonSerializer still needs Jackson 2, which isn't on the classpath
+      # anymore → the app dies at startup with
+      # "ClassNotFoundException: com.fasterxml.jackson.databind.JavaType".
+      # A real dependency-migration lesson, hit live on this machine.
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
     consumer:
       group-id: rewards-analytics
       # Where a BRAND-NEW consumer group starts reading:
@@ -43,7 +52,7 @@ spring:
       # latest   = only new messages from now on.
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
       properties:
         # JSON deserialization runs arbitrary class names from headers —
         # trusting only OUR package is a security measure.

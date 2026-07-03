@@ -28,6 +28,20 @@ Don't read this repo like a book. Run it and poke it. The loop that works:
 Then repeat with the next endpoint. Twenty minutes of this loop beats two hours of
 passive reading.
 
+Three companions for the whole journey:
+
+- **"What should I be looking at while this runs?"** →
+  [`OBSERVE_AND_LEARN.md`](OBSERVE_AND_LEARN.md), the manual testing workbook: 23
+  numbered DO / OBSERVE / LEARN tests covering every observable behavior in the repo,
+  in order. Doing its Level-1 tests (1–13) is the perfect Week 1–2 spine.
+- **"How was this piece originally set up, from scratch?"** →
+  [`HOW_THIS_WAS_BUILT.md`](HOW_THIS_WAS_BUILT.md), the stage-by-stage build story.
+  Its one-table summary of what Spring Boot / JPA / Hibernate / Maven / Kafka /
+  Docker / Kubernetes each *are* and *why they're here* is the fastest orientation
+  in the repo.
+- **"Why does this file exist?"** → [`FILE_MAP.md`](FILE_MAP.md), every file's job
+  and what would break without it.
+
 **The three levels** (you'll see these referenced in code comments):
 
 | Level | What runs where | Needs |
@@ -54,6 +68,9 @@ Goal: the app runs, and no annotation in the codebase is mysterious anymore.
 
 - Run Level 1: `./mvnw spring-boot:run`, then click through every request in
   [`requests.http`](../requests.http) top to bottom.
+- Do Stages 0–2 of [`HOW_THIS_WAS_BUILT.md`](HOW_THIS_WAS_BUILT.md) — how the Maven
+  skeleton and the empty Spring Boot server came to exist, and the annotated startup
+  log (read your console top to bottom once, line by line).
 - Read [`docs/SPRING_BOOT_BASICS.md`](SPRING_BOOT_BASICS.md) — beans, dependency
   injection, `@RestController`/`@Service`/`@Component`, profiles, configuration.
 - Read [`docs/MAVEN_BUILD.md`](MAVEN_BUILD.md) alongside [`pom.xml`](../pom.xml) —
@@ -76,6 +93,9 @@ Goal: the app runs, and no annotation in the codebase is mysterious anymore.
 
 Goal: you can read an entity class like a table definition and predict the SQL.
 
+- Do Stages 3–4 of [`HOW_THIS_WAS_BUILT.md`](HOW_THIS_WAS_BUILT.md) — the order the
+  entities/repositories/service/web layers were written in (it's dependency order),
+  plus the three 🔍 experiments: the H2 table mapping, dirty checking, and N+1.
 - Read [`docs/JPA_HIBERNATE.md`](JPA_HIBERNATE.md) with
   [`Member.java`](../src/main/java/com/learninglab/rewards/domain/Member.java),
   [`Reward.java`](../src/main/java/com/learninglab/rewards/domain/Reward.java), and
@@ -104,6 +124,10 @@ Goal: you can read an entity class like a table definition and predict the SQL.
 Goal: comfortable starting/stopping containers, and you've watched a Kafka message
 round-trip with your own eyes.
 
+- Do Stages 5–6 of [`HOW_THIS_WAS_BUILT.md`](HOW_THIS_WAS_BUILT.md) — how Kafka got
+  its off-switch and the compose file its healthchecks, plus the 🔍 demos: the event
+  round trip (✅→📤→📥), the NO-replay-on-restart surprise, and the timed
+  layer-caching experiment.
 - Read [`docs/DOCKER.md`](DOCKER.md) with the [`Dockerfile`](../Dockerfile) and
   [`docker-compose.yml`](../docker-compose.yml) open — images vs containers,
   multi-stage builds, compose networks.
@@ -129,6 +153,9 @@ round-trip with your own eyes.
 Goal: you've deployed to K8s, killed a pod without downtime, and can defend it all in
 an interview.
 
+- Do Stage 7 of [`HOW_THIS_WAS_BUILT.md`](HOW_THIS_WAS_BUILT.md) — why the manifests
+  are numbered the way they are, and what to watch in `kubectl get pods -w` (the
+  `0/1 → 1/1` readiness window is the lesson).
 - Read [`docs/KUBERNETES.md`](KUBERNETES.md) and do the whole walkthrough: enable K8s
   in Docker Desktop, `docker build`, `kubectl apply -f k8s/`, the pod-kill demo, the
   scaling demo, config change + rollout restart, cleanup.
@@ -154,6 +181,9 @@ an interview.
 | Doc | Read it when you want to know... |
 |---|---|
 | [`START_HERE.md`](START_HERE.md) | (this file) the path through everything |
+| [`HOW_THIS_WAS_BUILT.md`](HOW_THIS_WAS_BUILT.md) | the from-scratch build story (what each tech is, why it's here, how it was set up step by step) + what to watch on screen at every stage |
+| [`OBSERVE_AND_LEARN.md`](OBSERVE_AND_LEARN.md) | the manual testing workbook — 23 DO/OBSERVE/LEARN tests with expected outputs and the lesson each proves |
+| [`FILE_MAP.md`](FILE_MAP.md) | every file in the repo: what it is, why it exists, what breaks without it |
 | [`SPRING_BOOT_BASICS.md`](SPRING_BOOT_BASICS.md) | beans, DI, annotations, profiles, configuration — the Spring vocabulary |
 | [`MAVEN_BUILD.md`](MAVEN_BUILD.md) | pom.xml, starters, `./mvnw`, how the fat jar gets built |
 | [`HOW_THE_APP_WORKS.md`](HOW_THE_APP_WORKS.md) | one HTTP request followed through every layer of this codebase |
@@ -184,6 +214,17 @@ you finish Week 4 — and each is a one-line answer if an interviewer asks:
 - **Monitoring stack** — Prometheus (scrapes metrics; Actuator can expose them),
   Grafana (dashboards), alerting. Future exercise: add `micrometer-registry-prometheus`
   and chart redemptions per minute.
+- **OpenAPI / Swagger** — a machine-readable description of your API that also renders
+  an interactive "try it" web page; most teams generate it with the `springdoc-openapi`
+  dependency. This repo's `requests.http` plays that role for learning. Future
+  exercise: add springdoc and compare its generated UI with requests.http.
+- **Spring Boot DevTools** — a dev-only dependency that auto-restarts the app when
+  code changes (like a frontend dev server's hot reload). Left out to keep the
+  dependency list minimal; the restart cycle here is fast anyway. Future exercise:
+  add it and feel the difference.
+- **Lombok** — the getter/constructor-generating annotation library you'll see in most
+  real codebases. Deliberately not used here so every line you read actually exists —
+  see the GLOSSARY entry for the one-paragraph story.
 
 When these come up in interviews, "I know what it is, why it exists, and where it would
 plug into my project" is a strong answer even without hands-on time.

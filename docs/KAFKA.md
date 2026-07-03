@@ -213,9 +213,13 @@ Kafka moves **bytes**; it doesn't know what JSON or Java is. The `mysql` profile
 ([`application-mysql.yml`](../src/main/resources/application-mysql.yml)) configures the
 translation:
 
-- Producer: `StringSerializer` for the key, `JsonSerializer` for the value — our
-  [`RedemptionEvent`](../src/main/java/com/learninglab/rewards/events/RedemptionEvent.java)
-  record becomes a JSON string on the wire.
+- Producer: `StringSerializer` for the key, `JacksonJsonSerializer` for the value —
+  our [`RedemptionEvent`](../src/main/java/com/learninglab/rewards/events/RedemptionEvent.java)
+  record becomes a JSON string on the wire. (Why the `Jackson` prefix? Spring Boot 4
+  moved to Jackson 3; spring-kafka's older plain `JsonSerializer` needs Jackson 2 and
+  dies at startup with `ClassNotFoundException: com.fasterxml.jackson.databind.JavaType`
+  — a dependency-migration bug this repo hit for real. If you see that error in the
+  wild, you now know the story.)
 - Consumer: the matching deserializers, plus two safety settings:
   `spring.json.trusted.packages` (only deserialize into classes from *our* package —
   a security measure, since class names travel in message headers) and
@@ -281,12 +285,15 @@ curl http://localhost:8888/api/stats
 Redeem a few more times and watch the numbers climb.
 
 **6. Now restart the app** (Ctrl+C, run again) and hit `/api/stats` after ~20 seconds.
-The stats are back — but they were in memory! What happened? The listener is in a
-consumer group with `auto-offset-reset: earliest`... actually no — the group *has* a
-committed bookmark now, so it does **not** re-read old messages. The stats rebuilt only
-if the group's offsets were reset. Try it and observe which one happens — then explain
-it. (Hint: check whether the totals match all-time redemptions or only new ones. This
-is exactly the kind of question that separates "I read about Kafka" from "I ran Kafka".)
+Prediction time: the stats were in memory, and the group uses `auto-offset-reset:
+earliest` — so they'll rebuild from the beginning, right? **No** (verified on this
+machine): the group *has* a committed bookmark now, so it does **not** re-read old
+messages — the stats come back as zeros while MySQL still shows every redemption.
+`earliest` only decides where a group with NO bookmark starts. Getting this right is
+exactly what separates "I read about Kafka" from "I ran Kafka" — and it's why real
+analytics persist their state, or rebuild by resetting the group's offsets
+(`kafka-consumer-groups.sh --reset-offsets`) or consuming with a brand-new group id
+(exercise 9 shows that a new group DOES read history).
 
 ### Look inside the topic with the console consumer
 
@@ -295,7 +302,7 @@ the topic, from the beginning:
 
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
-  --bootstrap-server localhost:9092 \
+  --bootstrap-server localhost:29092 \
   --topic rewards.redemptions \
   --from-beginning
 ```
@@ -318,9 +325,14 @@ Open [`docker-compose.yml`](../docker-compose.yml) and find these lines on the `
 service:
 
 ```yaml
-KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093,EXTERNAL://:9092
-KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:9092
+KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093,EXTERNAL://:29092
+KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:29092
 ```
+
+(Why 29092 instead of Kafka's default 9092? Same story as the app's port 8888:
+developer machines often already run a Kafka on 9092 — this one does — and the
+symptom is `bind: address already in use` the moment compose starts. Non-default
+ports keep the lab from colliding with real work.)
 
 Why does one broker need **two doors**? Because of a Kafka quirk: when a client
 connects, the broker replies "here's the address to use for actual traffic" — the
@@ -328,7 +340,7 @@ connects, the broker replies "here's the address to use for actual traffic" — 
 the infamous, maddeningly vague error:
 
 ```
-Connection to node -1 (localhost/127.0.0.1:9092) could not be established.
+Connection to node -1 (localhost/127.0.0.1:29092) could not be established.
 Broker may not be available.
 ```
 
@@ -338,7 +350,7 @@ each advertising the address that works for that audience:
 
 | Door | Advertised as | Who uses it | Which config |
 |---|---|---|---|
-| `:9092` (published to your Mac) | `localhost:9092` | The app running on **your machine** | `application-mysql.yml` → `bootstrap-servers: localhost:9092` |
+| `:29092` (published to your Mac) | `localhost:29092` | The app running on **your machine** | `application-mysql.yml` → `bootstrap-servers: localhost:29092` |
 | `:19092` (compose network only) | `kafka:19092` | The app running **inside compose** | `application-docker.yml` → `bootstrap-servers: kafka:19092` |
 
 That's the only meaningful difference between the `mysql` and `docker` profiles — the
@@ -426,7 +438,7 @@ group, so partition count is the ceiling on a group's parallelism.
 
 **Q8. How do Java objects travel through Kafka?**
 As bytes. Producer serializers turn key/value into bytes (here: String key, JSON
-value via Spring's `JsonSerializer`); consumer deserializers reverse it. Config lives in
+value via Spring's `JacksonJsonSerializer`); consumer deserializers reverse it. Config lives in
 `application-mysql.yml`. Larger shops use Avro/Protobuf plus a schema registry so
 producers and consumers can evolve the format without breaking each other.
 

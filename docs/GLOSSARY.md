@@ -107,6 +107,38 @@ commits/rolls back after — which is why self-invocation bypasses it (see
 behavior (transactions, security, logging) around methods via proxies instead of
 copy-pasting it into every method.
 
+**@ConfigurationProperties** — binds a whole config prefix (`app.kafka.*`) onto one
+typed object instead of injecting values one by one with `@Value`. See
+`events/AppKafkaProperties.java` — a record, so the config is immutable.
+
+**Bean lifecycle** — the ordered hooks in a bean's life: constructor → dependency
+injection → `@PostConstruct` (init work; everything is wired now) → serving →
+`@PreDestroy` (cleanup at shutdown). For app-level startup work there's
+`CommandLineRunner` (how `config/DataSeeder.java` runs).
+
+**Virtual threads** — Java 21 threads that are cheap to create and don't occupy an
+OS thread while blocked, so plain blocking code scales like async code. One line
+enables them for the web server: `spring.threads.virtual.enabled: true` (commented,
+with notes, in `application.yml`).
+
+**SLF4J / Logger** — Java's standard logging front door. Every class that logs does
+`LoggerFactory.getLogger(TheClass.class)` and calls `log.info("… {}", value)` — the
+`{}` placeholders avoid building strings that might never print. Five classes here
+log this way (grep for `LoggerFactory`); never use `System.out.println` in real code
+(no levels, no timestamps, can't be silenced).
+
+**Log level** — each message has a severity: `TRACE` < `DEBUG` < `INFO` < `WARN` <
+`ERROR`, and config decides the cutoff per package (`logging.level.…` in
+`application.yml`). That's how you make YOUR code chatty and libraries quiet — or
+temporarily crank one package to `TRACE` while debugging (try the commented Hibernate
+bind-params line in `application.yml`) without touching code.
+
+**Lombok** — a popular library that generates getters/constructors/builders at
+compile time via annotations (`@Getter`, `@Builder`…). You'll meet it in most real
+codebases — but NOT here, deliberately: this repo hand-writes that code (and uses
+records for DTOs) so you see exactly what exists. Once that's boring to you, Lombok
+is just a shortcut for it.
+
 ## Persistence words
 
 **ORM** — Object-Relational Mapper: a library that maps Java classes to database
@@ -186,6 +218,24 @@ memory. Zero install, vanishes on restart; our no-profile default. Browse it at
 tool like Flyway or Liquibase applies in order and records. The production-grade
 replacement for `ddl-auto` schema generation.
 
+**Propagation** — what a `@Transactional` method does about an already-running
+transaction: join it (`REQUIRED`, the default) or suspend it and run independently
+(`REQUIRES_NEW` — commits even if the caller rolls back; think audit logs).
+
+**Isolation level** — how much concurrent transactions may see of each other's work,
+from `READ_UNCOMMITTED` to `SERIALIZABLE`. Spring's default defers to the database
+(MySQL: `REPEATABLE_READ`). The anomalies and levels: `docs/JPA_HIBERNATE.md` §7.
+
+**Second-level cache** — Hibernate's optional shared cache across transactions (the
+always-on per-transaction one is the "first-level cache", a.k.a. the persistence
+context). Opt-in, needs a provider (Ehcache/Caffeine), great for read-mostly data,
+a source of staleness bugs when misused.
+
+**Pageable / Page** — Spring Data's pagination pair: `Pageable` carries the request
+(page, size, sort — built automatically from `?page=&size=&sort=`), `Page<T>`
+carries one slice of results plus the totals a UI pager needs. See
+`RewardController.paged()` and the pagination requests in `requests.http`.
+
 ## Web / API words
 
 **REST** — a style of HTTP API: URLs name *things* (`/api/members/1`), HTTP verbs say
@@ -233,6 +283,21 @@ our `GlobalExceptionHandler`.
 **Request body** — the JSON payload of a POST/PUT, mapped to a DTO with
 `@RequestBody`.
 
+**CORS** — Cross-Origin Resource Sharing: the *browser* blocks JavaScript from one
+origin (scheme+host+port) reading responses from another origin unless the backend's
+response allows it (`Access-Control-Allow-Origin` header). Configured for this API
+in `config/WebConfig.java` so the React lab's dev server may call it. curl/Postman
+are unaffected — it's browser-enforced.
+
+**Preflight request** — the automatic `OPTIONS` request a browser sends before a
+"non-simple" cross-origin call (e.g. a JSON POST), asking which methods/headers are
+allowed. Spring answers it from your CORS rules; you never write an OPTIONS handler.
+
+**Idempotent** — safe to repeat: doing it N times leaves the same end state as doing
+it once. GET, PUT, DELETE are idempotent by contract; POST is not (each send is a new
+event). Why it matters: networks retry — retrying a PUT is harmless, retrying a POST
+can double-charge. Prove it live: the "POST vs PUT write practice" in `requests.http`.
+
 ## Kafka words
 
 **Broker** — a Kafka server; it stores messages and serves producers and consumers.
@@ -262,8 +327,9 @@ the same partition, preserving their order (e.g. key by memberId to keep one mem
 events ordered).
 
 **Serializer** — converts objects to bytes for the wire (and back, deserializer).
-We use `StringSerializer` for keys and `JsonSerializer` for the `RedemptionEvent`
-value — see the `kafka:` block in `application-mysql.yml`.
+We use `StringSerializer` for keys and `JacksonJsonSerializer` for the
+`RedemptionEvent` value — see the `kafka:` block in `application-mysql.yml` (and its
+comment on why NOT the older plain `JsonSerializer`).
 
 **KRaft** — modern Kafka's built-in consensus mode that removed the ZooKeeper
 dependency. Our compose broker runs KRaft (`KAFKA_PROCESS_ROLES: broker,controller`).

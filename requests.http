@@ -42,6 +42,62 @@ Content-Type: application/json
   "email": "not-an-email"
 }
 
+### ── POST vs PUT write practice (dummy data — best with the mysql profile,
+###    so your writes SURVIVE restarts; see docs/MYSQL_AND_ORACLE.md) ──────
+
+### Step 1 — POST a dummy member to practice on → 201, note the id in the
+### response (fresh DB: it'll be 5). Console: one INSERT.
+POST http://localhost:8888/api/members
+Content-Type: application/json
+
+{
+  "name": "Dummy Dave",
+  "email": "dummy.dave@example.com"
+}
+
+### Step 2 — PUT: replace his whole profile → 200. Console: SELECT + UPDATE.
+### THE EXPERIMENT: click this 3 times. Same response every time, and the
+### console UPDATE stops appearing once nothing changes — PUT is IDEMPOTENT
+### (retry-safe). Note points stayed 0: PUT deliberately can't touch points.
+PUT http://localhost:8888/api/members/5
+Content-Type: application/json
+
+{
+  "name": "Dummy Dave Jr.",
+  "email": "dummy.dave@example.com",
+  "tier": "GOLD"
+}
+
+### Step 3 — POST an action: he earns 500 points → 200.
+### THE CONTRAST: click this 3 times → 500, 1000, 1500. POST is NOT
+### idempotent — each send is a new event. That's the interview answer.
+POST http://localhost:8888/api/members/5/points
+Content-Type: application/json
+
+{
+  "amount": 500
+}
+
+### Step 4 — PUT with a missing field → 400 naming "tier". PUT means
+### "replace with EXACTLY this", so every editable field is required.
+PUT http://localhost:8888/api/members/5
+Content-Type: application/json
+
+{
+  "name": "Dummy Dave Jr.",
+  "email": "dummy.dave@example.com"
+}
+
+### Step 5 — PUT to a member that doesn't exist → 404 ProblemDetail.
+PUT http://localhost:8888/api/members/999
+Content-Type: application/json
+
+{
+  "name": "Ghost",
+  "email": "ghost@example.com",
+  "tier": "SILVER"
+}
+
 ### ── Rewards ────────────────────────────────────────────────────────────
 
 ### The catalog
@@ -49,6 +105,22 @@ GET http://localhost:8888/api/rewards
 
 ### Filter by category
 GET http://localhost:8888/api/rewards?category=Fitness
+
+### ── Pagination (interview favorite — see RewardController.paged) ───────
+
+### Page 0, 3 rewards per page, cheapest first. Note the JSON: a "content"
+### array PLUS metadata (totalElements, totalPages, current page) — exactly
+### what a UI needs to draw pager buttons. Console: LIMIT + a count(*) query.
+GET http://localhost:8888/api/rewards/paged?page=0&size=3&sort=pointsCost,asc
+
+### Same query, NEXT page — only the offset changed
+GET http://localhost:8888/api/rewards/paged?page=1&size=3&sort=pointsCost,asc
+
+### Sort descending; sort names are entity FIELDS (pointsCost), not columns
+GET http://localhost:8888/api/rewards/paged?page=0&size=3&sort=pointsCost,desc
+
+### No params at all → the @PageableDefault kicks in (size 3, by pointsCost)
+GET http://localhost:8888/api/rewards/paged
 
 ### ── Redemptions (the main event) ───────────────────────────────────────
 

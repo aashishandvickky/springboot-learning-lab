@@ -23,12 +23,13 @@ spring:
     bootstrap-servers: kafka:19092         # internal listener — see docker-compose.yml
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # Jackson*Json*, not plain Json* — see the note in application-mysql.yml
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
     consumer:
       group-id: rewards-analytics
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
       properties:
         spring.json.trusted.packages: com.learninglab.rewards.events
         spring.json.value.default.type: com.learninglab.rewards.events.RedemptionEvent

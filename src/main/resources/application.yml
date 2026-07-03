@@ -31,6 +31,20 @@ spring:
   application:
     name: rewards-service
 
+  # ── Virtual threads (Java 21's headline feature — hot interview topic) ─
+  # Off by default here so you learn the classic model first. Tomcat
+  # normally serves requests from a pool of ~200 heavy PLATFORM threads —
+  # under load, requests queue when the pool is exhausted. Uncomment to
+  # serve each request on a cheap VIRTUAL thread instead (millions are
+  # fine; blocking on the DB no longer wastes an OS thread):
+  # threads:
+  #   virtual:
+  #     enabled: true
+  # Interview: virtual threads give the scalability that async/reactive
+  # code promised, while your code stays plain blocking Java (like this
+  # repo's). One config line, zero code changes — try it and the app
+  # behaves identically.
+
   # ── Database: NONE configured! ──────────────────────────────────────
   # No spring.datasource.url here → Boot sees the H2 driver on the
   # classpath and auto-creates an IN-MEMORY database. Zero setup, data

@@ -47,7 +47,12 @@ services:
   kafka:
     image: apache/kafka:3.9.0
     ports:
-      - "9092:9092"        # for the app running on YOUR machine (mysql profile)
+      # Why 29092 and not Kafka's default 9092? Because 9092 is often
+      # already taken by ANOTHER Kafka on developer machines (this machine
+      # has a corporate Confluent stack on it — `lsof -nP -iTCP:9092` to
+      # see yours). Port collisions fail with "address already in use" at
+      # `compose up` — same lesson as the app using 8888 instead of 8080.
+      - "29092:29092"      # for the app running on YOUR machine (mysql profile)
     environment:
       # A one-node cluster that is broker and controller at once.
       KAFKA_NODE_ID: 1
@@ -55,11 +60,11 @@ services:
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       # TWO doors into the same broker (the classic Kafka networking
       # lesson): 19092 answers with hostname "kafka" (works INSIDE the
-      # compose network), 9092 answers with "localhost" (works from YOUR
+      # compose network), 29092 answers with "localhost" (works from YOUR
       # machine). Connecting to the wrong door = the infamous
       # "broker may not be available" error. docs/KAFKA.md explains.
-      KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093,EXTERNAL://:9092
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:9092
+      KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER

@@ -2,7 +2,6 @@ package com.learninglab.rewards.events;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
@@ -41,11 +40,14 @@ public class KafkaEventPublisher implements EventPublisher {
     private final String topic;
 
     // Constructor injection (no @Autowired needed on a single constructor).
-    // @Value pulls the topic name from application.yml — config, not code.
+    // The topic name comes from application.yml via the typed
+    // AppKafkaProperties record — config, not code. (The one-value
+    // alternative would be @Value("${app.kafka.topic}") String topic;
+    // AppKafkaProperties.java explains when to use which.)
     public KafkaEventPublisher(KafkaTemplate<String, RedemptionEvent> kafkaTemplate,
-                               @Value("${app.kafka.topic}") String topic) {
+                               AppKafkaProperties kafkaProperties) {
         this.kafkaTemplate = kafkaTemplate;
-        this.topic = topic;
+        this.topic = kafkaProperties.topic();
     }
 
     @Override

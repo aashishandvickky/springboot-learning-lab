@@ -11,8 +11,12 @@ doc in `docs/`, and the whole thing runs in **three levels** — you only instal
 tooling when you're ready for the next level.
 
 > ## 🆕 Completely new? Your first 15 minutes
-> 1. Check you have Java 21+: `java -version` (if not: install Temurin 21 from
->    [adoptium.net](https://adoptium.net))
+> 1. Check you have Java 21+: `java -version` — you want to see `openjdk 21` (or
+>    higher). If not: go to [adoptium.net](https://adoptium.net), download
+>    **Temurin 21** for your OS, run the installer (all defaults are fine), open a
+>    NEW terminal, and run `java -version` again. Java is the **only** thing you
+>    ever install for Level 1 — Spring Boot, Hibernate, and Maven are not programs
+>    you install, they're libraries the first command below downloads by itself.
 > 2. Run **Level 1** below — two commands, nothing else to install.
 > 3. Open [`docs/START_HERE.md`](docs/START_HERE.md) — your guided learning path.
 
@@ -38,7 +42,7 @@ one of the big lessons of this repo.
 ## 🟢 Level 1 — just Java (start here)
 
 ```bash
-git clone <this-repo-url>
+git clone https://github.com/aashishandvickky/springboot-learning-lab.git
 cd springboot-learning-lab
 ./mvnw spring-boot:run
 ```
@@ -72,8 +76,14 @@ don't have it, then:
 
 ```bash
 docker compose up -d mysql kafka                     # start the infrastructure
+docker compose ps                                    # wait for mysql "(healthy)"
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql   # app with the "mysql" profile
 ```
+
+> First time here? [`docs/MYSQL_AND_ORACLE.md`](docs/MYSQL_AND_ORACLE.md) walks this
+> exact path from a fresh clone — Docker Desktop installation, what every command
+> prints and why, every line of the connection config explained, hands-on write
+> practice, and a symptom→cause→fix troubleshooting table for when it doesn't work.
 
 What changed (and what didn't — no code changed!):
 
@@ -119,8 +129,8 @@ src/main/java/com/learninglab/rewards/
   repository/   Spring Data interfaces — queries without SQL
   service/      RedemptionService — business rules + @Transactional
   web/          REST controllers + DTOs + global error handling
-  events/       Kafka producer/consumer (+ the off-switch that makes Level 1 work)
-  config/       DataSeeder — demo data at startup
+  events/       Kafka producer/consumer + typed config (+ the off-switch for Level 1)
+  config/       DataSeeder (demo data at startup) + WebConfig (CORS for the React lab)
 src/main/resources/
   application.yml           defaults: H2, Kafka off, SQL logging on
   application-mysql.yml     Level 2: MySQL + Kafka on localhost
@@ -140,6 +150,9 @@ Read in this order (full reading plan: [`docs/START_HERE.md`](docs/START_HERE.md
 | Doc | What it teaches |
 |---|---|
 | **START_HERE.md** | the guided 4-week learning path |
+| **HOW_THIS_WAS_BUILT.md** | how this project was assembled from an empty folder, stage by stage — and what to watch on screen at each stage |
+| **OBSERVE_AND_LEARN.md** | the manual testing workbook: 23 DO/OBSERVE/LEARN tests — run each, see the expected output, learn the lesson it proves |
+| **FILE_MAP.md** | every file in the repo: what it is, why it exists, and what would break without it |
 | **MAVEN_BUILD.md** | Maven from zero: pom.xml, lifecycle, the wrapper |
 | **SPRING_BOOT_BASICS.md** | the container, beans, DI, auto-config, profiles |
 | **HOW_THE_APP_WORKS.md** | one request traced end-to-end through every layer |

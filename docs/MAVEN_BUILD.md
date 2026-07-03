@@ -105,7 +105,7 @@ Three concepts to actually understand:
 package whose only job is to depend on the right set of real libraries: Spring Data,
 Hibernate, a connection pool. One line, whole capability.
 
-**Transitive dependencies.** You declare ~12 dependencies; your app runs with 100+
+**Transitive dependencies.** You declare 13 dependencies; your app runs with 100+
 jars. Everything a dependency needs comes along automatically ("transitively"), with
 Maven mediating version conflicts. See the whole tree:
 

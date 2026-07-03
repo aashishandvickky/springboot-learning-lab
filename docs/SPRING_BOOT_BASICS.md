@@ -131,6 +131,23 @@ Why constructor over field injection (`@Autowired` on a field)?
 Interview: "constructor injection over field injection" — say it, then give the
 testability reason.
 
+### The bean lifecycle: `@PostConstruct` and `@PreDestroy`
+
+A bean's life: constructor runs → dependencies are set → **`@PostConstruct`** method
+runs (the bean is fully wired — do warm-ups, sanity checks, cache pre-loads here) →
+the bean serves for the app's lifetime → **`@PreDestroy`** runs at shutdown (release
+resources). Why not do init work in the constructor? Because during the constructor
+Spring may not have finished the surrounding setup (proxies!, other beans) — 
+`@PostConstruct` is the "everything is ready" hook.
+
+This repo needs startup work in one place — seeding demo data — and uses the other
+common idiom for it: `config/DataSeeder.java` implements **`CommandLineRunner`**,
+which Spring calls once after the whole application (not just one bean) is up. Rule of
+thumb: `@PostConstruct` = per-bean init; `CommandLineRunner` = app-level startup task.
+
+Interview: name the hooks in order (constructor → injection → `@PostConstruct` → …
+→ `@PreDestroy`) and one real use for each.
+
 ### `@ConditionalOnProperty` — beans that exist only sometimes
 
 This is the best DI demo in the repo. The business layer publishes an event after every
@@ -203,11 +220,21 @@ change config.
 
 Also note `application.yml` has an `app:` section — `app.kafka.enabled`,
 `app.kafka.topic`. That's **our own** namespace, not Spring's. You can invent
-properties freely and read them with `@Value("${app.kafka.topic}")` — see the
-constructor of `events/KafkaEventPublisher.java`.
+properties freely, and there are two ways to read them (an interview contrast):
+
+- **`@Value("${app.kafka.topic}")`** — inject one value where needed. Fine for a
+  single string; stringly-typed and scattered when a feature has several settings.
+- **`@ConfigurationProperties`** — bind a whole subtree onto one typed object. See
+  `events/AppKafkaProperties.java`: a record annotated
+  `@ConfigurationProperties(prefix = "app.kafka")` (found via
+  `@ConfigurationPropertiesScan` on the main class), injected into
+  `KafkaEventPublisher` as a normal dependency. Typed, grouped, immutable,
+  IDE-completable — the standard once you have 2+ related values.
 
 Interview: property precedence (simplified) — command-line args > env vars >
-profile-specific yml > application.yml > auto-config defaults.
+profile-specific yml > application.yml > auto-config defaults. And "@Value vs
+@ConfigurationProperties?" — one value vs a typed group; prefer the latter for
+feature config.
 
 ## 5. Actuator: free ops endpoints
 
@@ -225,9 +252,11 @@ including whether the database connection works, because auto-configuration noti
 have a DataSource and added a DB health check automatically.
 
 Why care? Because machines call this. The Kubernetes probes in `k8s/04-app.yaml` hit
-`/actuator/health/readiness` and `/liveness` to decide "may I send this pod traffic?"
-and "should I restart it?". Actuator is the reason a Spring Boot app is
-Kubernetes-ready out of the box. `application.yml` controls which endpoints are exposed
+`/actuator/health` to decide "may I send this pod traffic?" (readiness) and "should I
+restart it?" (liveness). (Actuator can also expose dedicated
+`/actuator/health/readiness` and `/liveness` groups — the production refinement, so
+the two questions can get different answers.) Actuator is the reason a Spring Boot
+app is Kubernetes-ready out of the box. `application.yml` controls which endpoints are exposed
 (`management.endpoints.web.exposure.include: health,info,metrics`).
 
 ## 6. The 3-layer architecture
@@ -276,6 +305,36 @@ are no rules to enforce. Layers are for a reason, not for ceremony.
 
 The full walkthrough of one request through all layers:
 `docs/HOW_THE_APP_WORKS.md`.
+
+---
+
+## 7. Two modern topics interviewers love
+
+### CORS — why the browser blocks your frontend, and why the backend fixes it
+
+The moment a React/Angular app on `http://localhost:5173` calls this API on
+`http://localhost:8888`, the **browser** blocks the response — different port =
+different origin = cross-origin. The fix always lives on the **backend**: it must
+answer with an `Access-Control-Allow-Origin` header telling the browser that origin
+is welcome. This repo does it in `config/WebConfig.java` (a `WebMvcConfigurer` —
+also the general pattern for customizing Spring MVC), allowing the sibling React
+lab's dev server to call this service. The full story — preflight `OPTIONS`
+requests included — is in that file's 📖 comment. Three things to say in an
+interview: browser-enforced (curl/Postman don't care), backend-fixed, and
+port counts as origin.
+
+### Virtual threads — Java 21's answer to "how do we scale blocking code?"
+
+Classic Tomcat: a pool of ~200 heavyweight platform threads; a request that blocks
+on the database occupies one the whole time, and under load requests queue. Java
+21's **virtual threads** are cheap (millions are fine) and don't waste an OS thread
+while blocked — so plain, readable, blocking code (like this whole repo) scales the
+way async/reactive code used to be needed for. In Spring Boot it's ONE config line:
+`spring.threads.virtual.enabled: true` — already sitting in
+[`application.yml`](../src/main/resources/application.yml), commented out, with a
+teaching note. Uncomment, restart, and the app behaves identically (that's the
+point). Interview one-liner: *"virtual threads give reactive-level scalability while
+keeping the simple thread-per-request programming model."*
 
 ---
 
@@ -331,3 +390,25 @@ pods — see `k8s/04-app.yaml`.
 The app is self-contained: `java -jar` runs it anywhere with a JRE, versions of app and
 server travel together, and containerization becomes trivial. WAR deployment survives
 mainly in legacy enterprises.
+
+**11. `@Value` vs `@ConfigurationProperties`?**
+`@Value` injects one property; `@ConfigurationProperties` binds a whole prefix onto a
+typed (ideally immutable — record) object. Prefer the latter for grouped feature
+config — see `events/AppKafkaProperties.java`.
+
+**12. A browser app gets a CORS error calling your API — whose bug is it and what's
+the fix?** No one's code is "wrong": the browser blocks cross-origin reads by design.
+The backend must allow the frontend's origin (`Access-Control-Allow-Origin`); in
+Spring, CORS rules via `WebMvcConfigurer.addCorsMappings` (`config/WebConfig.java`)
+or `@CrossOrigin`. curl/Postman bypass it — it's browser-enforced.
+
+**13. What do virtual threads change for a Spring Boot app?**
+With `spring.threads.virtual.enabled=true`, each request runs on a cheap JVM-managed
+thread that doesn't hold an OS thread while blocking — thread-pool exhaustion under
+I/O-heavy load largely disappears, with zero code changes. It removes most (not all)
+of the case for rewriting blocking apps reactively.
+
+**14. `@PostConstruct` vs `CommandLineRunner`?**
+Both run "at startup": `@PostConstruct` per bean, right after that bean's wiring;
+`CommandLineRunner` once, after the entire application is ready (how
+`config/DataSeeder.java` seeds demo data).

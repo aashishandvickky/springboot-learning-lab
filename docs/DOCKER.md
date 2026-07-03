@@ -5,6 +5,29 @@ you a real MySQL and Kafka without installing either. Read this at the start of
 Week 3 (Level 2 in the README), together with the heavily commented
 [`Dockerfile`](../Dockerfile) and [`docker-compose.yml`](../docker-compose.yml).
 
+## Step 0 — installing Docker Desktop (the one-time setup)
+
+Docker Desktop is the only thing you install for Level 2 — MySQL and Kafka then run
+*through* it, never *on* your machine.
+
+1. Download it from https://www.docker.com/products/docker-desktop/ (pick Apple
+   Silicon or Intel to match your Mac; Windows/Linux installers exist too).
+2. Open the `.dmg`, drag Docker into Applications, launch it, accept the prompts.
+   Wait for the whale icon in the menu bar to stop animating — that means the
+   Docker **engine** (a small Linux VM that actually runs your containers) is up.
+3. Verify with two commands — they fail for two *different* reasons, and telling
+   them apart will save you an hour someday:
+
+```bash
+docker --version   # proves the CLI is installed  → "Docker version 27…"
+docker info        # proves the ENGINE is running → lots of output, no error
+```
+
+If `docker info` says "Cannot connect to the Docker daemon", the Docker Desktop
+*application* isn't running — start it. (The #1 beginner trap: an installed CLI
+doesn't mean the engine is on. The terminal command is just a remote control; the
+whale is the machine.)
+
 ## The problem Docker solves
 
 "Works on my machine" — different OS, different MySQL version, different config.
