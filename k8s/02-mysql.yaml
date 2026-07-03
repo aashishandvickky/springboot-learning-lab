@@ -1,0 +1,84 @@
+# ═══════════════════════════════════════════════════════════════════════
+# 📖 WHAT THIS IS — MySQL in Kubernetes: THREE objects working together.
+#
+#   PVC (PersistentVolumeClaim) — "I need 1Gi of disk that outlives pods"
+#   Deployment — "keep exactly 1 MySQL POD running; restart it if it dies"
+#   Service — "give it the stable DNS name `mysql` inside the cluster"
+#
+# THE MENTAL MODEL: pods are cattle (they die and get replaced, their IPs
+# change); Services are the stable names in front of them; volumes are
+# where state survives. Almost everything in K8s hangs off that triangle.
+#
+# (Honest note: production databases usually run OUTSIDE Kubernetes or
+# via StatefulSets + operators. A single-replica Deployment + PVC is the
+# right amount of complexity to LEARN with.)
+# ═══════════════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-data
+  namespace: rewards-lab
+spec:
+  accessModes: ["ReadWriteOnce"]   # mountable by one node at a time
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: rewards-lab
+spec:
+  replicas: 1
+  # The selector/labels handshake: the Deployment manages pods whose
+  # labels match — and the Service below finds them the same way.
+  selector:
+    matchLabels:
+      app: mysql
+  template:                        # ← the POD blueprint
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_DATABASE
+              value: rewards
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef: { name: rewards-secrets, key: SPRING_DATASOURCE_USERNAME }
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rewards-secrets, key: SPRING_DATASOURCE_PASSWORD }
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rewards-secrets, key: MYSQL_ROOT_PASSWORD }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql   # MySQL's data directory → the PVC
+          # Probes: readiness gates traffic, liveness restarts hung pods.
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$(MYSQL_ROOT_PASSWORD)"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mysql-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql          # ← THIS becomes the DNS name "mysql" in the cluster
+  namespace: rewards-lab
+spec:
+  selector:
+    app: mysql         # route to pods with this label
+  ports:
+    - port: 3306

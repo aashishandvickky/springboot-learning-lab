@@ -1,0 +1,91 @@
+### ═════════════════════════════════════════════════════════════════════
+### 📖 WHAT THIS FILE IS — a clickable API collection.
+### In IntelliJ IDEA, open this file and click the green ▶ next to any
+### request (works in VS Code with the "REST Client" extension too).
+### Start the app first: ./mvnw spring-boot:run
+### Watch the app console while you click — the SQL and events are the lesson.
+### ═════════════════════════════════════════════════════════════════════
+
+
+### Health — is the app up? (this is what K8s probes call)
+GET http://localhost:8888/actuator/health
+
+### ── Members ────────────────────────────────────────────────────────────
+
+### All members
+GET http://localhost:8888/api/members
+
+### Only GOLD members (query param → derived query)
+GET http://localhost:8888/api/members?tier=GOLD
+
+### One member
+GET http://localhost:8888/api/members/1
+
+### A member that doesn't exist → 404 ProblemDetail (GlobalExceptionHandler)
+GET http://localhost:8888/api/members/999
+
+### Create a member → 201
+POST http://localhost:8888/api/members
+Content-Type: application/json
+
+{
+  "name": "New Member",
+  "email": "new.member@example.com"
+}
+
+### Create with INVALID input → 400 with per-field errors (bean validation)
+POST http://localhost:8888/api/members
+Content-Type: application/json
+
+{
+  "name": "",
+  "email": "not-an-email"
+}
+
+### ── Rewards ────────────────────────────────────────────────────────────
+
+### The catalog
+GET http://localhost:8888/api/rewards
+
+### Filter by category
+GET http://localhost:8888/api/rewards?category=Fitness
+
+### ── Redemptions (the main event) ───────────────────────────────────────
+
+### Redeem! Member 1 buys reward 5 (Yoga Mat, 900 points).
+### Console shows: the transaction's SQL + the published event.
+POST http://localhost:8888/api/redemptions
+Content-Type: application/json
+
+{
+  "memberId": 1,
+  "rewardId": 5
+}
+
+### Business rule violation: member 3 (800 points) wants the Smart Watch
+### (8000 points) → 422 with a helpful message. Then check member 3:
+### points unchanged — the transaction rolled back.
+POST http://localhost:8888/api/redemptions
+Content-Type: application/json
+
+{
+  "memberId": 3,
+  "rewardId": 2
+}
+
+### Member 1's redemption history
+GET http://localhost:8888/api/members/1/redemptions
+
+### ── The N+1 lesson (watch the SQL log!) ────────────────────────────────
+
+### SLOW path: 1 query for the list + 2 more per row (lazy member+reward)
+GET http://localhost:8888/api/redemptions
+
+### FAST path: one single query with JOIN FETCH — same JSON result
+GET http://localhost:8888/api/redemptions?fast=true
+
+### ── Kafka stats (needs mysql/docker profile — README Level 2) ──────────
+
+### Built by the Kafka CONSUMER. Default profile: explains Kafka is off.
+### With Kafka: redeem a few times, watch the numbers climb.
+GET http://localhost:8888/api/stats

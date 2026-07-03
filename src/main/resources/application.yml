@@ -1,0 +1,86 @@
+# ═══════════════════════════════════════════════════════════════════════
+# 📖 BEGINNER'S MAP — application.yml (the DEFAULT configuration)
+#
+# HOW SPRING CONFIG WORKS
+# This file configures the app WITHOUT code changes. Spring Boot reads it
+# at startup; every setting here could also come from an environment
+# variable (SPRING_JPA_SHOW_SQL=false) — that's how Docker/Kubernetes
+# override things later without touching the jar.
+#
+# PROFILES — the one idea to get:
+#   THIS file        = always loaded (the defaults)
+#   application-mysql.yml  = ALSO loaded when you run with profile "mysql"
+#                            (its values OVERRIDE these)
+#   application-docker.yml = same, for running inside docker compose
+# Choose at startup:  ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql
+# (Angular analogy: environment.ts vs environment.prod.ts, but switchable
+#  at RUN time, not build time.)
+#
+# THE DEFAULT EXPERIENCE (no profile): H2 in-memory DB + Kafka disabled →
+# the app runs with NOTHING installed except Java. Level 1 in the README.
+# ═══════════════════════════════════════════════════════════════════════
+
+# The embedded web server's port. Spring's default is 8080, but 8080 is
+# the most commonly occupied port on developer machines — this machine has corporate
+# services on ALL of 8080-8090! — so this
+# lab lives on 8888.
+server:
+  port: 8888
+
+spring:
+  application:
+    name: rewards-service
+
+  # ── Database: NONE configured! ──────────────────────────────────────
+  # No spring.datasource.url here → Boot sees the H2 driver on the
+  # classpath and auto-creates an IN-MEMORY database. Zero setup, data
+  # lost on every restart (fine: DataSeeder re-seeds at startup).
+
+  # ── JPA / Hibernate ─────────────────────────────────────────────────
+  jpa:
+    hibernate:
+      # Hibernate compares entities ↔ schema and CREATES the tables.
+      # create-drop = fresh schema each start, dropped on exit. Great for
+      # learning, NEVER for production (real apps: validate + Flyway
+      # migrations — see docs/JPA_HIBERNATE.md "schema management").
+      ddl-auto: create-drop
+    # Show every SQL statement Hibernate runs — THE learning feature of
+    # this whole file. Watch the console while you hit the API.
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true   # pretty-print the SQL
+
+  # ── H2 web console ──────────────────────────────────────────────────
+  # Browse the in-memory DB at http://localhost:8888/h2-console
+  # JDBC URL: jdbc:h2:mem:testdb   user: sa   password: (empty)
+  h2:
+    console:
+      enabled: true
+
+# ── Kafka: OFF by default ─────────────────────────────────────────────
+# app.* is OUR OWN namespace (not Spring's). The events/ package reads
+# this to decide which EventPublisher bean to create (see
+# @ConditionalOnProperty in LoggingEventPublisher/KafkaEventPublisher).
+app:
+  kafka:
+    enabled: false
+    topic: rewards.redemptions
+
+# ── Actuator: ops endpoints ───────────────────────────────────────────
+# /actuator/health is what Docker healthchecks & Kubernetes probes call.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+# ── Logging: keep our own package chatty, libraries quiet ─────────────
+logging:
+  level:
+    com.learninglab.rewards: INFO
+    # Uncomment to also see the VALUES bound into the SQL '?' placeholders:
+    # org.hibernate.orm.jdbc.bind: TRACE

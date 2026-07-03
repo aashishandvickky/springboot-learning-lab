@@ -1,0 +1,36 @@
+# ═══════════════════════════════════════════════════════════════════════
+# 📖 WHAT THIS IS — configuration OBJECTS, separate from the app image.
+#
+# The same image runs everywhere; per-environment settings live in the
+# cluster. Two kinds:
+#   ConfigMap — plain settings (visible to anyone with cluster access)
+#   Secret    — sensitive values; base64-encoded (NOT encrypted — real
+#               clusters add encryption-at-rest / external secret stores)
+# The Deployments in this folder inject these as ENVIRONMENT VARIABLES —
+# and env vars override application.yml. Config beats code.
+# ═══════════════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rewards-config
+  namespace: rewards-lab
+data:
+  # Spring relaxed binding: SPRING_PROFILES_ACTIVE ≙ spring.profiles.active
+  SPRING_PROFILES_ACTIVE: "docker"
+  # Override the docker profile's hostnames with the K8s SERVICE names
+  # defined in 02/03 (identical concept to compose service names).
+  SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/rewards"
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: rewards-secrets
+  namespace: rewards-lab
+type: Opaque
+# stringData = write plain text here, K8s stores it base64'd (kind for
+# learning; the `data:` field would require you to base64 by hand).
+stringData:
+  SPRING_DATASOURCE_USERNAME: "rewards"
+  SPRING_DATASOURCE_PASSWORD: "rewards"
+  MYSQL_ROOT_PASSWORD: "root"

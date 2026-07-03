@@ -1,0 +1,83 @@
+# ═══════════════════════════════════════════════════════════════════════
+# 📖 WHAT THIS IS — OUR app in Kubernetes. The interesting one.
+#
+# Read 02-mysql.yaml first for the building blocks. New ideas here:
+#
+#   replicas: 2 — TWO copies of the app behind one Service, requests
+#     load-balanced between them. Kill one (kubectl delete pod …) and
+#     watch K8s replace it while the other keeps serving — THE demo that
+#     makes Kubernetes click. (docs/KUBERNETES.md walks you through it.)
+#
+#   imagePullPolicy: Never — use the LOCALLY built image (docker build -t
+#     rewards-service:local .) instead of pulling from a registry. This is
+#     the Docker-Desktop-Kubernetes trick that makes local learning easy —
+#     real clusters pull from a registry instead.
+#
+#   The probes hit Spring Actuator: readiness = "may I send traffic?",
+#     liveness = "should I restart it?" — this is why actuator is in the pom.
+#
+#   type: LoadBalancer — on Docker Desktop this publishes the app at
+#     http://localhost:8888 on your machine.
+# ═══════════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rewards-app
+  namespace: rewards-lab
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rewards-app
+  template:
+    metadata:
+      labels:
+        app: rewards-app
+    spec:
+      containers:
+        - name: rewards-app
+          image: rewards-service:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8888
+          # Both objects from 01-config.yaml, injected wholesale as env
+          # vars. Change the ConfigMap + `kubectl rollout restart` = new
+          # config, same image.
+          envFrom:
+            - configMapRef:
+                name: rewards-config
+            - secretRef:
+                name: rewards-secrets
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8888
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8888
+            initialDelaySeconds: 40
+            periodSeconds: 10
+          # Teach the scheduler what the app needs (requests) and where to
+          # cap it (limits) — how K8s bin-packs nodes.
+          resources:
+            requests:
+              cpu: "250m"      # a quarter of a CPU core
+              memory: "512Mi"
+            limits:
+              memory: "768Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rewards-app
+  namespace: rewards-lab
+spec:
+  type: LoadBalancer   # Docker Desktop → http://localhost:8888
+  selector:
+    app: rewards-app
+  ports:
+    - port: 8888
+      targetPort: 8888

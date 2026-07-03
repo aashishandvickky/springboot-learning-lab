@@ -1,0 +1,38 @@
+# ═══════════════════════════════════════════════════════════════════════
+# 📖 PROFILE "docker" — used when the APP ITSELF runs inside docker compose
+# (Level 2b in the README: `docker compose up --build`)
+#
+# Identical to the mysql profile EXCEPT the hostnames: inside the compose
+# network, containers reach each other by SERVICE NAME (mysql, kafka) —
+# "localhost" inside a container means the container itself, one of the
+# most common Docker beginner traps. Same again in Kubernetes, where the
+# hostname is the SERVICE name (see k8s/app.yaml).
+# ═══════════════════════════════════════════════════════════════════════
+
+spring:
+  datasource:
+    url: jdbc:mysql://mysql:3306/rewards   # "mysql" = compose service name
+    username: rewards
+    password: rewards
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+  kafka:
+    bootstrap-servers: kafka:19092         # internal listener — see docker-compose.yml
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: rewards-analytics
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.learninglab.rewards.events
+        spring.json.value.default.type: com.learninglab.rewards.events.RedemptionEvent
+
+app:
+  kafka:
+    enabled: true

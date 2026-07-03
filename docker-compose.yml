@@ -1,0 +1,88 @@
+# ═══════════════════════════════════════════════════════════════════════
+# 📖 BEGINNER'S MAP — docker-compose.yml (the whole system on one machine)
+#
+# WHAT COMPOSE IS
+# One YAML file that starts several containers together on a private
+# network. Each entry under `services:` becomes a container; they reach
+# each other BY SERVICE NAME (the app connects to "mysql:3306", not
+# localhost). `ports:` is what pokes holes through to YOUR machine.
+#
+# THE TWO WAYS TO USE THIS FILE (README Levels 2a / 2b):
+#   docker compose up -d mysql kafka   infra in Docker, app on your machine
+#                                      (with the "mysql" Spring profile)
+#   docker compose up --build          EVERYTHING in Docker, including the
+#                                      app (built from the Dockerfile,
+#                                      using the "docker" Spring profile)
+#
+# Useful commands while learning:
+#   docker compose ps          what's running + health
+#   docker compose logs -f app follow the app's logs
+#   docker compose down        stop all       (-v: also wipe MySQL's data)
+# ═══════════════════════════════════════════════════════════════════════
+
+services:
+  # ── MySQL 8 — the real database ─────────────────────────────────────
+  mysql:
+    image: mysql:8.4
+    environment:
+      # First-boot setup: create this database + this user automatically.
+      MYSQL_DATABASE: rewards
+      MYSQL_USER: rewards
+      MYSQL_PASSWORD: rewards
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"        # host:container — lets IntelliJ/CLI connect from your machine
+    volumes:
+      # Named volume = data SURVIVES `docker compose down` (dies with -v).
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # Compose pings this until MySQL is truly ready — the app waits for
+      # it below. Without healthchecks you get "connection refused" races.
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ── Kafka — single-node broker in KRaft mode (no ZooKeeper) ─────────
+  kafka:
+    image: apache/kafka:3.9.0
+    ports:
+      - "9092:9092"        # for the app running on YOUR machine (mysql profile)
+    environment:
+      # A one-node cluster that is broker and controller at once.
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # TWO doors into the same broker (the classic Kafka networking
+      # lesson): 19092 answers with hostname "kafka" (works INSIDE the
+      # compose network), 9092 answers with "localhost" (works from YOUR
+      # machine). Connecting to the wrong door = the infamous
+      # "broker may not be available" error. docs/KAFKA.md explains.
+      KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093,EXTERNAL://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Dev conveniences: auto-create topics, single-copy internals.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  # ── The app itself (only with `docker compose up --build`) ──────────
+  app:
+    build: .               # build the image from ./Dockerfile
+    ports:
+      - "8888:8888"
+    environment:
+      # Env var overrides beat application.yml — THE cloud config pattern.
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      mysql:
+        condition: service_healthy   # wait for the DB healthcheck above
+      kafka:
+        condition: service_started
+
+volumes:
+  mysql-data:

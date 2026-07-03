@@ -1,0 +1,55 @@
+# ═══════════════════════════════════════════════════════════════════════
+# 📖 PROFILE "mysql" — real MySQL + real Kafka, app running on YOUR machine
+#
+# Activate with:
+#   docker compose up -d mysql kafka        (starts the infrastructure)
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql
+#
+# Only the DIFFERENCES from application.yml live here — everything else
+# (logging, actuator, topic name…) is inherited. Compare this file with
+# application-docker.yml: the ONLY real change is the hostnames.
+# ═══════════════════════════════════════════════════════════════════════
+
+spring:
+  # ── The MySQL connection ────────────────────────────────────────────
+  # Same JPA code, different database — swapping DBs is a config change,
+  # not a code change. THAT is the ORM portability promise.
+  # (docs/MYSQL_AND_ORACLE.md explains every part of this URL, and what
+  #  an Oracle equivalent would look like.)
+  datasource:
+    url: jdbc:mysql://localhost:3306/rewards
+    username: rewards
+    password: rewards   # dev-only! real credentials come from env vars/secrets
+
+  jpa:
+    hibernate:
+      # "update" = create missing tables/columns, never drop → your data
+      # SURVIVES restarts now. Stop the app, start it again, your
+      # redemptions are still there (unlike H2 in-memory). Try it!
+      ddl-auto: update
+
+  # ── Kafka connection ────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      # How Java objects become bytes on the wire: key = plain string,
+      # value = our RedemptionEvent record as JSON.
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: rewards-analytics
+      # Where a BRAND-NEW consumer group starts reading:
+      # earliest = from the beginning of the topic (good for our stats),
+      # latest   = only new messages from now on.
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        # JSON deserialization runs arbitrary class names from headers —
+        # trusting only OUR package is a security measure.
+        spring.json.trusted.packages: com.learninglab.rewards.events
+        spring.json.value.default.type: com.learninglab.rewards.events.RedemptionEvent
+
+app:
+  kafka:
+    enabled: true   # ← flips the events/ package from logging to real Kafka

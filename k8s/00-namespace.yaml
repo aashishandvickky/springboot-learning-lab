@@ -1,0 +1,10 @@
+# 📖 WHAT THIS IS — a NAMESPACE: a folder inside the cluster. Everything
+# in this lab lives in "rewards-lab" so one command cleans it all up:
+#   kubectl delete namespace rewards-lab
+# Files in this folder are numbered in APPLY ORDER; run them all with:
+#   kubectl apply -f k8s/
+# (kubectl applies files alphabetically — the numbers make that correct.)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rewards-lab

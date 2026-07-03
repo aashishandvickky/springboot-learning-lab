@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ═══════════════════════════════════════════════════════════════════════
+     📖 BEGINNER'S MAP — pom.xml (the Maven build file)
+
+     WHAT MAVEN IS
+     The build tool: it downloads the libraries this project needs
+     ("dependencies"), compiles the code, runs the tests, and packages
+     everything into one runnable .jar file. You never install libraries by
+     hand — you DECLARE them here and Maven fetches them from the internet
+     into a local cache (~/.m2/repository).
+     (React-lab analogy: pom.xml = package.json, ~/.m2 = node_modules,
+      ./mvnw = npm, "mvn package" = npm run build.)
+
+     THE COMMANDS YOU'LL ACTUALLY USE (./mvnw = Maven wrapper: downloads
+     the right Maven version automatically, so nothing to install):
+       ./mvnw spring-boot:run    start the app (like npm run dev)
+       ./mvnw test               run the tests
+       ./mvnw package            build target/rewards-service-...jar
+       ./mvnw clean              delete the build output (target/)
+
+     Full guide: docs/MAVEN_BUILD.md
+     ═══════════════════════════════════════════════════════════════════ -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!-- ── PARENT ─────────────────────────────────────────────────────────
+	     Our pom INHERITS from Spring Boot's parent pom. That's where all
+	     the version numbers come from — notice no dependency below declares
+	     one. Spring Boot curates a list of library versions that are tested
+	     to work together ("dependency management"), which kills the classic
+	     "jar A needs jar B version X but jar C needs version Y" headache.
+	     Upgrading Spring Boot = changing this ONE version number. -->
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>4.1.0</version>
+		<relativePath/> <!-- lookup parent from repository -->
+	</parent>
+
+	<!-- ── COORDINATES (the "GAV") ────────────────────────────────────────
+	     Every Maven artifact in the world is identified by
+	     groupId : artifactId : version. This is OUR project's identity —
+	     the build output will be target/rewards-service-0.0.1-SNAPSHOT.jar.
+	     "-SNAPSHOT" means "work in progress, not a release". -->
+	<groupId>com.learninglab</groupId>
+	<artifactId>rewards-service</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name>rewards-service</name>
+	<description>Spring Boot learning lab: REST + JPA/Hibernate + Kafka + Kubernetes</description>
+
+	<!-- ── PROPERTIES ─────────────────────────────────────────────────────
+	     Variables for the build. java.version is picked up by the parent
+	     pom to configure the compiler. -->
+	<properties>
+		<java.version>21</java.version>
+	</properties>
+
+	<!-- ── DEPENDENCIES ───────────────────────────────────────────────────
+	     Each <dependency> = one library (plus everything IT needs,
+	     transitively). Spring Boot "STARTERS" are curated bundles:
+	     one starter pulls in everything for a whole capability.
+
+	     <scope> controls WHEN a dependency is available:
+	       (default/compile) — always: compiling, testing, running
+	       runtime           — not needed to compile, only to run
+	                           (drivers: our code compiles against JPA
+	                           interfaces, the driver plugs in at runtime)
+	       test              — only on the test classpath -->
+	<dependencies>
+		<!-- REST API: embedded Tomcat web server + Spring MVC + JSON. This
+		     is why "the app IS the server" — no Tomcat install, the server
+		     is a library inside your jar. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+
+		<!-- Database access: Spring Data JPA + Hibernate (the ORM) + a
+		     connection pool (HikariCP). The heart of docs/JPA_HIBERNATE.md. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+
+		<!-- Bean Validation: @Valid, @NotBlank, @Min … used on the request
+		     DTOs in the web layer to reject bad input before it reaches
+		     business logic. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+
+		<!-- Kafka: KafkaTemplate (producer) + @KafkaListener (consumer).
+		     Only ACTIVE when app.kafka.enabled=true — see the events/
+		     package and docs/KAFKA.md. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
+
+		<!-- Actuator: free production endpoints — /actuator/health tells
+		     you (and Kubernetes probes!) whether the app is alive. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+
+		<!-- H2: an in-memory database written in Java. Runs INSIDE the app —
+		     nothing to install, data vanishes on restart. This is what lets
+		     Level 1 of the README work with zero infrastructure. -->
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+
+		<!-- Browser UI for H2 at /h2-console — inspect tables and run SQL
+		     against the running app while you learn. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-h2console</artifactId>
+		</dependency>
+
+		<!-- MySQL driver: used when the "mysql" or "docker" profile is
+		     active. Note NOTHING else changes to swap H2 → MySQL — that's
+		     the point of JPA (docs/MYSQL_AND_ORACLE.md). -->
+		<dependency>
+			<groupId>com.mysql</groupId>
+			<artifactId>mysql-connector-j</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+
+		<!-- ── TEST-ONLY (scope=test): JUnit 5, Mockito, AssertJ, and the
+		     Spring test support for each starter above. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-kafka-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<!-- ── BUILD PLUGINS ──────────────────────────────────────────────────
+	     Plugins add steps to the build. The Spring Boot plugin does two
+	     jobs: `spring-boot:run` (dev-time start) and repackaging the jar at
+	     `package` time into a single self-contained "fat jar" that embeds
+	     ALL dependencies + Tomcat → `java -jar target/…jar` runs anywhere
+	     with just Java. That fat jar is exactly what the Dockerfile ships. -->
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>
